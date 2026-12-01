@@ -1,0 +1,305 @@
+---
+title: "STA321Hw8"
+author: "Joshua Xavier"
+date: "2026-11-23"
+output:
+  html_document: 
+    toc: yes
+    toc_depth: 4
+    toc_float: yes
+    fig_width: 6
+    fig_height: 4
+    fig_caption: yes
+    number_sections: yes
+    toc_collapsed: yes
+    code_folding: hide
+    code_download: yes
+    smooth_scroll: yes
+    theme: lumen
+  word_document: 
+    toc: yes
+    toc_depth: 4
+    fig_caption: yes
+    keep_md: yes
+  pdf_document: 
+    toc: yes
+    toc_depth: 4
+    fig_caption: yes
+    number_sections: yes
+    fig_width: 5
+    fig_height: 4
+editor_options: 
+  chunk_output_type: inline
+---
+
+```{=html}
+
+<style type="text/css">
+
+h1.title {  /* Title - font specifications of the report title */
+  font-size: 24px;
+  color: DarkRed;
+  text-align: center;
+  font-family: "Gill Sans", sans-serif;
+}
+h4.author { /* Header 4 - font specifications for authors  */
+  font-size: 20px;
+  font-family: system-ui;
+  color: DarkRed;
+  text-align: center;
+}
+h4.date { /* Header 4 - font specifications for the date  */
+  font-size: 18px;
+  font-family: system-ui;
+  color: DarkBlue;
+  text-align: center;
+}
+h1 { /* Header 1 - font specifications for level 1 section title  */
+    font-size: 22px;
+    font-family: system-ui;
+    color: navy;
+    text-align: left;
+}
+h2 { /* Header 2 - font specifications for level 2 section title */
+    font-size: 20px;
+    font-family: "Times New Roman", Times, serif;
+    color: navy;
+    text-align: left;
+}
+h3 { /* Header 3 - font specifications of level 3 section title  */
+    font-size: 18px;
+    font-family: "Times New Roman", Times, serif;
+    color: navy;
+    text-align: left;
+}
+h4 { /* Header 4 - font specifications of level 4 section title  */
+    font-size: 18px;
+    font-family: "Times New Roman", Times, serif;
+    color: darkred;
+    text-align: left;
+}
+body { background-color:white; }
+.highlightme { background-color:yellow; }
+p { background-color:white; }
+
+</style>
+```
+```{r setup, include=FALSE}
+# Detect, install and load packages if needed.
+for (pkg in c("knitr", "forecast")) {
+  if (!require(pkg, character.only = TRUE)) {
+    install.packages(pkg)
+    library(pkg, character.only = TRUE)
+  }
+}
+
+knitr::opts_chunk$set(echo = TRUE,      # include code chunk in the output file
+                      warning = FALSE,  # do not print warnings in the output file
+                      message = FALSE,  # do not print package messages in the output file
+                      results = TRUE,
+                      comment = NA      # remove leading ## in the output
+                      )
+```
+
+## Data description: Monthly U.S. retail alcohol sales
+
+The data used in this assignment is the monthly U.S. retail sales at beer, wine, and liquor stores, in millions of dollars, not seasonally adjusted (FRED series MRTSSM4453USN). The numbers come from the Monthly Retail Trade Survey of the U.S. Census Bureau and are republished by the Federal Reserve Bank of St. Louis: [https://fred.stlouisfed.org/series/MRTSSM4453USN](https://fred.stlouisfed.org/series/MRTSSM4453USN). Total retail sales at these stores are considered a standard indicator of consumer spending on alcohol. The data contains monthly sales. There are 200 months of data between February 2010 and September 2026, all 200 months are used.
+
+*Citation:* U.S. Census Bureau. (2026). *Retail sales: Beer, wine, and liquor stores, not seasonally adjusted* [MRTSSM4453USN]. Monthly Retail Trade Survey. Retrieved from FRED, Federal Reserve Bank of St. Louis.
+
+```{r}
+liquor <- read.csv("https://raw.githubusercontent.com/Joshuaxav/STA321F26/main/liquor_store_sales_2010-2026.csv")
+data.liquor = liquor
+n.row = dim(data.liquor)[1]
+n.row
+```
+
+## Defining the time series object
+
+Since this is monthly data, frequency =12 will be used the define the time series object. The first observation is February 2010, so the start is c(2010, 2).
+
+```{r  fig.align='center', fig.width=5, fig.height= 3, fig.cap="Liquor store monthly sales"}
+liquor.ts = ts(data.liquor[,2], frequency = 12, start = c(2010, 2))
+par(mar=c(2,2,2,2))
+plot(liquor.ts, main="Liquor Store Sales Between Feb, 2010 and Sept, 2026", ylab="Monthly Sales (millions)", xlab="")
+```
+
+In this plot we see an upward trend until about 2023, a large spike every December, and a level jump during 2020 (COVID). The December spikes get larger as the level of the series gets larger indicating a multiplicative time series.
+
+## Forecasting with Decomposing
+
+In the Liquor store sales plot the seasonal swings grow as the level of the series grows, so I use the multiplicative model for the classical decomposition. The STL method is additive, so I have taken the log of the series before running it to turn the multiplicative series into an additive one. The following visual representations show the different behaviors of the two methods of decomposition.
+
+```{r fig.align='center', fig.cap= "Classical decomposition of multiplicative time series", fig.width=6, fig.height=4}
+cls.decomp = decompose(liquor.ts, "multiplicative")
+par(mar=c(2,2,2,2))
+plot(cls.decomp, xlab="")
+```
+
+```{r}
+cls.add = decompose(liquor.ts, "additive")
+sd.add = sd(cls.add$random / cls.add$trend, na.rm = TRUE)    # additive error as a share of the trend
+sd.mult = sd(cls.decomp$random, na.rm = TRUE)                # multiplicative error (already a ratio)
+```
+
+To check this choice I compared the random component of the additive and the multiplicative decompositions as a share of the trend. It is `r round(sd.add, 4)` for the additive model and `r round(sd.mult, 4)` for the multiplicative model, so the multiplicative model leaves the smaller error. The seasonal swings are not perfectly proportional to the level, since they shrink slightly after 2021, but the multiplicative model is the better of the two.
+
+Here I look at the seasonal part of the classical decomposition. The seasonal indices of a multiplicative model are the typical ratio of each month to the trend, so an index of 1.30 means that the month is about 30% above the trend.
+
+```{r}
+dec.idx = cls.decomp$figure                                       # the 12 seasonal indices, in the order of the series (it starts in February)
+first.mo = cycle(liquor.ts)[1]                                    # month number of the first observation (2 = February)
+names(dec.idx) = month.abb[((first.mo - 1 + 0:11) %% 12) + 1]     # label each index with its calendar month
+dec.idx = dec.idx[month.abb]                                      # reorder from January to December
+kable(data.frame(Month = month.abb, Index = round(dec.idx, 3)), row.names = FALSE,
+      caption = "Seasonal indices of the multiplicative classical decomposition")
+```
+
+December has the highest index (`r round(dec.idx["Dec"], 3)`), so a typical December is about `r round(100*(dec.idx["Dec"] - 1))`% above the trend, which can be contributed to holiday celebrations. The lowest index is in `r names(which.min(dec.idx))` (`r round(min(dec.idx), 3)`), which could be connected to New Year's resolutions to be sober. There is also a small positive bump from May to July, likely caused by summer vacations.
+
+```{r fig.align='center', fig.cap= "STL decomposition of the log of the time series", fig.width=7, fig.height=4}
+stl.decomp=stl(log(liquor.ts), s.window = 12)
+par(mar=c(2,2,2,2))
+plot(stl.decomp)
+```
+
+Here I check whether the STL decomposition is good. If the decomposition has captured the trend and the seasonality, the remainder should look like random noise with no pattern left. I also back-transform the STL trend to find when sales peaked.
+
+```{r fig.align='center', fig.width=7, fig.height=3.5, fig.cap="STL remainder (left) and its autocorrelation function (right)"}
+stl.rem = stl.decomp$time.series[, "remainder"]                   # remainder on the log scale
+trend.orig = exp(stl.decomp$time.series[, "trend"])               # trend in millions of dollars
+tr.peak = time(trend.orig)[which.max(trend.orig)]                 # date of the highest trend value
+lb = Box.test(stl.rem, lag = 24, type = "Ljung-Box")              # test for leftover autocorrelation
+lb.p = ifelse(lb$p.value < 0.0001, "< 0.0001", round(lb$p.value, 4))   # p-value as text
+if (lb$p.value < 0.05) {
+  lb.text = "so some pattern is left in the remainder, and the decomposition does not capture everything."
+} else {
+  lb.text = "so the remainder looks like random noise."
+}
+par(mfrow = c(1, 2), mar = c(3, 4, 3, 1))
+plot(stl.rem, ylab = "Remainder", xlab = "", main = "STL remainder")
+abline(h = 0, lty = 2)
+acf(stl.rem, lag.max = 36, main = "ACF of the remainder")
+```
+
+The standard deviation of the remainder is `r round(sd(stl.rem), 4)` on the log scale, so the part that the trend and the season do not explain is only about `r round(100*sd(stl.rem), 1)`% of the level. The Ljung-Box test of no autocorrelation has a p-value of `r lb.p`, `r lb.text` The STL trend reaches its highest value around `r floor(tr.peak)` and is about `r round(100*(1 - tail(trend.orig, 1)/max(trend.orig)), 1)`% lower at the end of the data, so the long-run trend is declining slowly.
+
+**Training and Testing Data**
+
+We hold up the **last 7 periods** (March to September 2026) of data for testing. The rest of the data will be used to train the forecast model. Seven months is long enough to include both the spring months and the summer peak.
+
+To evaluate the effect of different sizes in training the time series, We define different training data sets with different sizes. The four training set sizes used in this example are 193, 146, 98, and 62. They start in February 2010, January 2014, January 2018, and January 2021, and all end at February 2026. The first set uses all of the training data, the second uses around 3/4's of it, the third uses 1/2 of it and starts just before COVID, and the fourth uses only the years after the COVID surge, around the last 1/3 of it. The same test set with size=7 will be used to calculate the prediction error. Because the STL decomposition was fitted on the log of the sales, the forecasts are made on the log scale and I back-transform them with `exp()` before I compare them with the test data.
+
+```{r}
+ini.data = data.liquor[,2]
+n0 = length(ini.data)
+##
+train.data01 = data.liquor[1:(n0-7), 2]
+train.data02 = data.liquor[48:(n0-7), 2]
+train.data03 = data.liquor[96:(n0-7), 2]
+train.data04 = data.liquor[132:(n0-7), 2]
+## last 7 observations
+test.data = data.liquor[(n0-6):n0,2]
+##
+train01.ts = ts(log(train.data01), frequency = 12, start = c(2010, 2))
+train02.ts = ts(log(train.data02), frequency = 12, start = c(2014, 1))
+train03.ts = ts(log(train.data03), frequency = 12, start = c(2018, 1))
+train04.ts = ts(log(train.data04), frequency = 12, start = c(2021, 1))
+##
+stl01 = stl(train01.ts, s.window = 12)
+stl02 = stl(train02.ts, s.window = 12)
+stl03 = stl(train03.ts, s.window = 12)
+stl04 = stl(train04.ts, s.window = 12)
+## Forecast with decomposing (on the log scale)
+fcst01 = forecast(stl01,h=7, method="naive")
+fcst02 = forecast(stl02,h=7, method="naive")
+fcst03 = forecast(stl03,h=7, method="naive")
+fcst04 = forecast(stl04,h=7, method="naive")
+## Back-transform the forecasts to millions of dollars
+f01 = exp(fcst01$mean)
+f02 = exp(fcst02$mean)
+f03 = exp(fcst03$mean)
+f04 = exp(fcst04$mean)
+```
+
+Now we perform error analysis.
+
+```{r}
+## To compare different errors, we will not use the percentage for MAPE
+PE01=(test.data-f01)/f01
+PE02=(test.data-f02)/f02
+PE03=(test.data-f03)/f03
+PE04=(test.data-f04)/f04
+###
+MAPE1 = mean(abs(PE01))
+MAPE2 = mean(abs(PE02))
+MAPE3 = mean(abs(PE03))
+MAPE4 = mean(abs(PE04))
+###
+E1=test.data-f01
+E2=test.data-f02
+E3=test.data-f03
+E4=test.data-f04
+##
+MSE1=mean(E1^2)
+MSE2=mean(E2^2)
+MSE3=mean(E3^2)
+MSE4=mean(E4^2)
+###
+MSE=c(MSE1, MSE2, MSE3, MSE4)
+MAPE=c(MAPE1, MAPE2, MAPE3, MAPE4)
+accuracy=cbind(MSE=MSE, MAPE=MAPE)
+row.names(accuracy)=c("n.193", "n.146", "n. 98", "n. 62")
+kable(accuracy, caption="Error comparison between forecast results with different sample sizes")
+```
+
+\newpage
+
+```{r fig.align='center', fig.cap= "Comparing forecast errors", fig.width=7, fig.height=4}
+par(mfrow=c(1,2))
+plot(1:4, MSE, type="b", col="darkred", ylab="Error", xlab="",
+     main="MSE", axes=FALSE)
+labs=c("n=193", "n=146", "n=98", "n=62")
+axis(1, at=1:4, label=labs)
+axis(2)
+text(1:4, MSE, as.character(round(MSE,1)), col="darkred", cex=0.7, pos=3)
+###
+plot(1:4, MAPE, type="b", col="darkred", ylab="Error", xlab="",
+     main="MAPE", axes=FALSE)
+axis(1, at=1:4, label=labs)
+axis(2)
+text(1:4, MAPE, as.character(round(MAPE,4)), col="blue", cex=0.7, pos=3)
+```
+
+The naive forecast repeats the last level of the seasonally adjusted series, so it cannot follow a trend. Next I checked how significant this is by repeating the forecasts with a drift (`method = "rwdrift"`), letting the seasonally adjusted series continue along its average change. I also compute the seasonal naive forecast to predict each test month using the same month in the previous year.
+
+```{r}
+## Forecast with drift (on the log scale), then back-transform
+fd01 = exp(forecast(stl01,h=7, method="rwdrift")$mean)
+fd02 = exp(forecast(stl02,h=7, method="rwdrift")$mean)
+fd03 = exp(forecast(stl03,h=7, method="rwdrift")$mean)
+fd04 = exp(forecast(stl04,h=7, method="rwdrift")$mean)
+##
+MSE.d = c(mean((test.data-fd01)^2), mean((test.data-fd02)^2), mean((test.data-fd03)^2), mean((test.data-fd04)^2))
+MAPE.d = c(mean(abs(test.data-fd01)/fd01), mean(abs(test.data-fd02)/fd02),
+           mean(abs(test.data-fd03)/fd03), mean(abs(test.data-fd04)/fd04))
+## Seasonal naive benchmark: the same months of the year before
+sn = data.liquor[(n0-6-12):(n0-12), 2]
+MSE.sn = mean((test.data-sn)^2)
+MAPE.sn = mean(abs(test.data-sn)/sn)
+accuracy.d = cbind(MSE.naive = MSE, MAPE.naive = MAPE, MSE.drift = MSE.d, MAPE.drift = MAPE.d)
+row.names(accuracy.d) = c("n.193", "n.146", "n. 98", "n. 62")
+kable(accuracy.d, caption="Forecast errors with the naive and the drift methods")
+```
+
+With the drift, the smallest MSE comes from training size `r c(193, 146, 98, 62)[which.min(MSE.d)]` and the smallest MAPE from training size `r c(193, 146, 98, 62)[which.min(MAPE.d)]`, compared with training size `r c(193, 146, 98, 62)[which.min(MAPE)]` for the naive method. The best MAPE with the drift is `r round(100*min(MAPE.d), 2)`%, against `r round(100*min(MAPE), 2)`% for the naive method, so allowing for the trend improves the forecasts. The seasonal naive benchmark has a MAPE of `r round(100*MAPE.sn, 2)`%, so the STL forecasts are `r ifelse(min(MAPE) < MAPE.sn, "better than", "not better than")` this simple benchmark.
+
+We trained the same algorithm with different sample sizes and compared the resulting accuracy measures. Among four training sizes 193, 146, 98, and 62, training data size `r c(193, 146, 98, 62)[which.min(MSE)]` yields the best performance by MSE and training data size `r c(193, 146, 98, 62)[which.min(MAPE)]` yields the best performance by MAPE. The three longest training sets have almost the same errors, probably because the STL seasonal and trend adapt to recent data, so the extra early years do not add much. Conversely, the shortest data set has the largest errors because it has only five years of data to estimate the seasonal pattern.
+
+This result should be read with some caution since the test set has only seven months. The ranking of the training sizes could change with another test period, and the drift forecast's best size is not the same as the naive forecast's best size, which is not ideal. The training size is a tuning parameter, so in these conditions enough history to see the seasonal pattern matters more than all of the history.
+
+Through this analysis, we were able to see the effects of holiday season, the start of summer, COVID, and possibly new years resolutions. Every year around winter holidays and the start of summer, there was a measureable spike in sales, while there is a measureable drop in sales in January. 2020 saw a level jump in sales which led to an overall increase for a while, but now a somewhat negative trend, in contrast to the positive trend sales had prior.
+
+One event not seen on the graph that I thought might be visible was the boycott of Bud Light which began in April 2023, but unfortunately it is not visible in this series. This is probably because the data counts all alcohol sales at beer, wine, and liquor stores, so shoppers who left one brand and bought another brand are still counted in the total. The visible change after the peak in `r floor(tr.peak)` is the slow decline of the trend.
+
+As anticipated, forecasting with STL smoothing and a naive forecast of the seasonally adjusted series does not capture the downward trend, and the drift version improves it.
